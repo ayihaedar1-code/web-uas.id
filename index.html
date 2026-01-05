@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem UAS Mandiri - Ilmu Sosial</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+
+        // Konfigurasi Firebase Terbaru
+        const firebaseConfig = {
+            apiKey: "AIzaSyAIJ4aEFhxn_6TZ8YamdNopPZ_zsi5CPvw",
+            authDomain: "web-uas-ddis.firebaseapp.com",
+            databaseURL: "https://web-uas-ddis-default-rtdb.firebaseio.com",
+            projectId: "web-uas-ddis",
+            storageBucket: "web-uas-ddis.firebasestorage.app",
+            messagingSenderId: "481557441668",
+            appId: "1:481557441668:web:6c9eb85d53ce8ed47de6d1",
+            measurementId: "G-XFD65D55KE"
+        };
+
+        // Inisialisasi
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const appId = "uas-ddis-2024";
+
+        // State Aplikasi
+        let userUID = null;
+        let hasFinished = localStorage.getItem('uas_selesai_ddis') === 'true';
+
+        // Bank Soal UAS Dasar-Dasar Ilmu Sosial
+        const soalUAS = [
+            { 
+                id: 1, 
+                tanya: "Dalam upaya menarik minat calon mahasiswa, tim kreatif PMB sering mengunggah konten yang menampilkan keberagaman suku, agama, dan latar belakang budaya mahasiswa di kampus. Dalam tinjauan sosiologi, strategi ini merupakan penerapan dari konsep...", 
+                opsi: ["Etnosentrisme", "Multikulturalisme dan Inklusivitas", "Stratifikasi Sosial", "Asimilasi Paksa"], 
+                kunci: 1 
+            },
+            { 
+                id: 2, 
+                tanya: "Sebuah konten video TikTok PMB menggunakan tren musik yang sedang viral dan bahasa khas Generasi Z untuk menjelaskan fasilitas kampus. Secara teoretis, hal ini dilakukan sebagai bentuk adaptasi terhadap...", 
+                opsi: ["Perubahan struktur organisasi kampus", "Subkultur dan pola komunikasi audiens target", "Hegemoni budaya barat", "Konflik antarkelas sosial"], 
+                kunci: 1 
+            },
+            { 
+                id: 3, 
+                tanya: "Konten PMB yang menonjolkan profil alumni sukses dengan narasi 'Dari desa ke kancah internasional' bertujuan untuk membangun persepsi bahwa universitas adalah agen...", 
+                opsi: ["Kontrol sosial yang represif", "Perubahan status atau Mobilitas Sosial", "Diferensiasi sosial yang kaku", "Marginalisasi kelompok tertentu"], 
+                kunci: 1 
+            },
+            { 
+                id: 4, 
+                tanya: "Jika sebuah konten PMB lebih banyak menampilkan interaksi akrab antara dosen dan mahasiswa di kafe kampus daripada suasana kelas yang formal, maka konten tersebut sedang berusaha membangun citra berdasarkan teori Interaksionisme Simbolik, yaitu dengan cara...", 
+                opsi: ["Menekankan kekuasaan dosen atas mahasiswa", "Menggunakan simbol non-formal untuk menciptakan kesan lingkungan yang suportif", "Menghapuskan seluruh aturan akademik", "Fokus pada biaya pendidikan yang mahal"], 
+                kunci: 1 
+            },
+            { 
+                id: 5, 
+                tanya: "Dalam sosiologi komunikasi, penyebaran konten PMB melalui 'Student Ambassador' atau 'Key Opinion Leader (KOL)' dianggap lebih efektif karena mereka berperan sebagai...", 
+                opsi: ["Kelompok penekan (Pressure Group)", "Referensi sosial yang memiliki kesamaan identitas (Peer Group) dengan calon mahasiswa", "Otoritas hukum tertinggi di kampus", "Penjaga gerbang (Gatekeeper) informasi yang menutup akses publik"], 
+                kunci: 1 
+            }
+        ];
+
+        window.onload = async () => {
+            // Pasang listener auth
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    userUID = user.uid;
+                    checkStatus();
+                } else {
+                    signInAnonymously(auth).catch(e => {
+                        console.error("Auth Failure:", e.message);
+                        if (e.code === 'auth/configuration-not-found') {
+                            alert("Peringatan: Aktifkan 'Anonymous Sign-in' di Firebase Console!");
+                        }
+                    });
+                }
+            });
+
+            updateTime();
+            setInterval(updateTime, 1000);
+        };
+
+        async function checkStatus() {
+            if (hasFinished) {
+                showView('screen-hasil');
+                renderHasilAkhir();
+                return;
+            }
+            showView('screen-identitas');
+        }
+
+        function showView(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            const target = document.getElementById(id);
+            if(target) target.classList.remove('hidden');
+        }
+
+        window.mulaiUjian = async () => {
+            const nama = document.getElementById('input-nama').value.trim();
+            const nim = document.getElementById('input-nim').value.trim();
+
+            if (!nama || !nim) {
+                alert("Harap lengkapi Nama dan NIM Anda!");
+                return;
+            }
+
+            if (!userUID) {
+                alert("Sedang menyambungkan ke Firebase. Tunggu beberapa detik...");
+                return;
+            }
+
+            try {
+                // Gunakan path koleksi yang sesuai aturan main Firestore
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'hasil_uas', nim);
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    alert("Akses Ditolak: NIM ini sudah tercatat menyelesaikan ujian sebelumnya.");
+                    hasFinished = true;
+                    localStorage.setItem('uas_selesai_ddis', 'true');
+                    localStorage.setItem('uas_skor_ddis', docSnap.data().skor);
+                    checkStatus();
+                    return;
+                }
+
+                sessionStorage.setItem('mhs_nama', nama);
+                sessionStorage.setItem('mhs_nim', nim);
+                
+                renderSoal();
+                showView('screen-soal');
+                window.scrollTo(0,0);
+            } catch (e) {
+                console.error("Firestore Error:", e);
+                alert("Gagal memuat data. Periksa koneksi internet dan Rules Firestore Anda.");
+            }
+        };
+
+        function renderSoal() {
+            const container = document.getElementById('container-soal');
+            container.innerHTML = soalUAS.map((s, index) => `
+                <div class="mb-6 p-6 bg-white shadow-sm rounded-2xl border border-slate-200 animate-fade-in">
+                    <p class="font-bold text-lg mb-4 text-slate-800">${index + 1}. ${s.tanya}</p>
+                    <div class="space-y-2">
+                        ${s.opsi.map((o, i) => `
+                            <label class="flex items-center p-4 border rounded-xl hover:bg-blue-50 cursor-pointer transition border-slate-200 group">
+                                <input type="radio" name="soal-${index}" value="${i}" class="w-5 h-5 text-indigo-600">
+                                <span class="ml-4 text-slate-700 group-hover:text-indigo-700 transition-colors">${String.fromCharCode(65 + i)}. ${o}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        window.submitUjian = async () => {
+            if (!confirm("Apakah Anda yakin ingin mengumpulkan?")) return;
+
+            const btn = document.getElementById('btn-submit');
+            btn.disabled = true;
+            btn.innerText = "Mengirim...";
+
+            const nama = sessionStorage.getItem('mhs_nama');
+            const nim = sessionStorage.getItem('mhs_nim');
+            let benarCount = 0;
+
+            soalUAS.forEach((s, index) => {
+                const terpilih = document.querySelector(`input[name="soal-${index}"]:checked`);
+                const val = terpilih ? parseInt(terpilih.value) : -1;
+                if (val === s.kunci) benarCount++;
+            });
+
+            const skor = (benarCount / soalUAS.length) * 100;
+
+            const payload = {
+                nama,
+                nim,
+                skor,
+                waktu: new Date().toISOString(),
+                uid: userUID
+            };
+
+            try {
+                // Simpan ke Firestore dengan path wajib
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'hasil_uas', nim), payload);
+                
+                localStorage.setItem('uas_selesai_ddis', 'true');
+                localStorage.setItem('uas_skor_ddis', skor);
+                hasFinished = true;
+                
+                showView('screen-hasil');
+                renderHasilAkhir();
+            } catch (e) {
+                console.error(e);
+                alert("Gagal menyimpan data: " + e.message);
+                btn.disabled = false;
+                btn.innerText = "SUBMIT SEMUA JAWABAN";
+            }
+        };
+
+        function renderHasilAkhir() {
+            const skor = localStorage.getItem('uas_skor_ddis');
+            document.getElementById('display-skor').innerText = skor || "0";
+        }
+
+        window.bukaDosen = async () => {
+            const pass = prompt("Masukkan Kode Akses Dosen:");
+            if (pass !== "dosen123") return alert("Kode Akses Salah!");
+
+            showView('screen-dosen');
+            try {
+                const querySnapshot = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'hasil_uas'));
+                const listMhs = [];
+                querySnapshot.forEach((doc) => listMhs.push(doc.data()));
+
+                document.getElementById('tabel-dosen').innerHTML = listMhs.map((m, i) => `
+                    <tr class="border-b hover:bg-slate-50 transition text-sm">
+                        <td class="p-4 text-center text-slate-400">${i+1}</td>
+                        <td class="p-4 font-mono font-bold">${m.nim}</td>
+                        <td class="p-4">${m.nama}</td>
+                        <td class="p-4 text-center">
+                            <span class="px-3 py-1 rounded-full font-black text-white ${m.skor >= 70 ? 'bg-green-500' : 'bg-orange-500'}">
+                                ${m.skor}
+                            </span>
+                        </td>
+                        <td class="p-4 text-xs text-slate-400 font-mono">${new Date(m.waktu).toLocaleTimeString('id-ID')}</td>
+                    </tr>
+                `).join('') || '<tr><td colspan="5" class="p-10 text-center text-slate-400 italic">Belum ada data.</td></tr>';
+            } catch (e) {
+                alert("Gagal memuat data: " + e.message);
+            }
+        }
+
+        function updateTime() {
+            const el = document.getElementById('current-time');
+            if(el) el.innerText = new Date().toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+    </script>
+    <style>
+        .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-black text-xl italic shadow-lg">S</div>
+                <div class="font-black text-slate-800 text-lg tracking-tighter uppercase">UAS <span class="text-indigo-600">DDIS</span></div>
+            </div>
+            <div class="hidden md:block text-[10px] font-bold text-slate-400 uppercase tracking-widest" id="current-time"></div>
+            <button onclick="bukaDosen()" class="text-xs font-black text-indigo-600 hover:bg-indigo-50 px-4 py-2 rounded-full border border-indigo-100 transition">PANEL DOSEN</button>
+        </div>
+    </nav>
+
+    <main class="flex-grow max-w-4xl mx-auto py-10 px-4 w-full">
+        
+        <!-- Screen: Login -->
+        <section id="screen-identitas" class="screen animate-fade-in">
+            <div class="bg-white rounded-[2.5rem] shadow-2xl p-10 md:p-16 border border-slate-100 text-center">
+                <h1 class="text-3xl font-black text-slate-900 mb-2">Mulai Ujian Anda</h1>
+                <p class="text-slate-500 font-medium mb-10 text-sm">UAS Mandiri Dasar-Dasar Ilmu Sosial</p>
+                
+                <div class="space-y-4 max-w-sm mx-auto">
+                    <input type="text" id="input-nama" class="w-full px-6 py-5 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-indigo-500 focus:bg-white outline-none transition-all font-bold" placeholder="Nama Lengkap">
+                    <input type="number" id="input-nim" class="w-full px-6 py-5 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-indigo-500 focus:bg-white outline-none transition-all font-bold" placeholder="NIM Mahasiswa">
+                    <button onclick="mulaiUjian()" class="w-full bg-slate-900 hover:bg-indigo-600 text-white font-black py-5 rounded-2xl transition-all shadow-xl shadow-slate-200">
+                        KONFIRMASI DATA
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Screen: Exam -->
+        <section id="screen-soal" class="screen hidden animate-fade-in">
+            <h2 class="text-2xl font-black text-slate-900 mb-6">Lembar Jawaban</h2>
+            <div id="container-soal"></div>
+            <div class="mt-12 mb-24">
+                <button id="btn-submit" onclick="submitUjian()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-7 rounded-3xl shadow-2xl transition-all text-xl">
+                    SUBMIT SEMUA JAWABAN
+                </button>
+            </div>
+        </section>
+
+        <!-- Screen: Result -->
+        <section id="screen-hasil" class="screen hidden animate-fade-in py-10 text-center">
+            <div class="bg-white p-12 rounded-[3rem] shadow-2xl border border-slate-100 max-w-md mx-auto">
+                <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M5 13l4 4L19 7" />
+                    </svg>
+                </div>
+                <h2 class="text-2xl font-black text-slate-900 mb-10 uppercase tracking-tight">Ujian Selesai!</h2>
+                <div class="bg-indigo-50 rounded-3xl p-10 border border-indigo-100 mb-8">
+                    <p class="text-[10px] uppercase tracking-widest font-black text-indigo-400 mb-3">Nilai Akhir</p>
+                    <div class="text-8xl font-black text-indigo-600" id="display-skor">0</div>
+                </div>
+                <button onclick="location.reload()" class="text-xs font-black text-slate-400 uppercase tracking-widest">Muat Ulang Halaman</button>
+            </div>
+        </section>
+
+        <!-- Screen: Dosen -->
+        <section id="screen-dosen" class="screen hidden animate-fade-in">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-3xl font-black text-slate-900">Rekap <span class="text-indigo-600">Hasil</span></h2>
+                <button onclick="location.reload()" class="bg-slate-900 text-white px-5 py-2 rounded-xl text-xs font-bold uppercase">Refresh</button>
+            </div>
+            <div class="bg-white rounded-[2rem] shadow-xl border overflow-hidden">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b">
+                        <tr>
+                            <th class="p-5 text-center">No</th>
+                            <th class="p-5">NIM</th>
+                            <th class="p-5">Nama Mahasiswa</th>
+                            <th class="p-5 text-center">Skor</th>
+                            <th class="p-5">Waktu</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-dosen"></tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="py-12 text-center text-slate-300 text-[10px] font-black uppercase tracking-[0.4em] mt-auto">
+        CENTRAL ACADEMIC SYSTEM &bull; 2024
+    </footer>
+
+</body>
+</html>
